@@ -15,9 +15,9 @@ import {
 import { useLocalExpenses } from '@/hooks/useLocalExpenses';
 import { useLocalCategories } from '@/hooks/useLocalCategories';
 import { useLocalRecurring } from '@/hooks/useLocalRecurring';
-import { useLocalSettings } from '@/hooks/useLocalSettings';
+// import { useLocalSettings } from '@/hooks/useLocalSettings';
 import { processReceiptWithClaude } from '@/lib/claude';
-import { calculateSplits } from '@/lib/calculations';
+import { calculateSplits, type Expense } from '@/lib/calculations';
 import { filterByMonth, getCurrentMonth } from '@/lib/date-utils';
 import { processReceiptFile, validateFileSize } from '@/lib/image-processing';
 import { generateDueRecurringExpenses } from '@/lib/recurring-generator';
@@ -58,7 +58,7 @@ export default function DashboardPage() {
     toggleActive,
     refetch: refetchRecurring,
   } = useLocalRecurring();
-  const { settings } = useLocalSettings();
+  // const { settings } = useLocalSettings();
 
   const [isProcessing, setIsProcessing] = useState(false);
   const [activeTab, setActiveTab] = useState('analytics');
@@ -104,54 +104,54 @@ export default function DashboardPage() {
     run();
   }, [refetchRecurring, refetchExpenses]);
 
-  const handleReceiptProcessing = async (base64Image: string) => {
-    setIsProcessing(true);
-    try {
-      const { items, payment_card, receipt_date } =
-        await processReceiptWithClaude(base64Image, categories);
+  // const handleReceiptProcessing = async (base64Image: string) => {
+  //   setIsProcessing(true);
+  //   try {
+  //     const { items, payment_card, receipt_date } =
+  //       await processReceiptWithClaude(base64Image, categories);
 
-      // Generate receipt group name with receipt date or current timestamp
-      const groupDate = receipt_date
-        ? new Date(receipt_date + 'T12:00:00')
-        : new Date();
-      const now = new Date();
-      const receiptGroup = `Receipt - ${groupDate.toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-      })} ${now.toLocaleTimeString('en-US', {
-        hour: 'numeric',
-        minute: '2-digit',
-        hour12: true,
-      })}`;
+  //     // Generate receipt group name with receipt date or current timestamp
+  //     const groupDate = receipt_date
+  //       ? new Date(receipt_date + 'T12:00:00')
+  //       : new Date();
+  //     const now = new Date();
+  //     const receiptGroup = `Receipt - ${groupDate.toLocaleDateString('en-US', {
+  //       month: 'short',
+  //       day: 'numeric',
+  //       year: 'numeric',
+  //     })} ${now.toLocaleTimeString('en-US', {
+  //       hour: 'numeric',
+  //       minute: '2-digit',
+  //       hour12: true,
+  //     })}`;
 
-      // If receipt_date is available, use it as the created_at timestamp
-      const createdAt = receipt_date
-        ? new Date(receipt_date + 'T12:00:00').toISOString()
-        : undefined;
+  //     // If receipt_date is available, use it as the created_at timestamp
+  //     const createdAt = receipt_date
+  //       ? new Date(receipt_date + 'T12:00:00').toISOString()
+  //       : undefined;
 
-      const newExpenses = items.map((item) => ({
-        name: item.name,
-        price: parseFloat(item.price.toString()) || 0,
-        quantity: item.quantity || 1,
-        category: item.category || 'Other',
-        split: false,
-        split_ratio: { ...defaultRatio },
-        source: 'receipt' as const,
-        receipt_group: receiptGroup,
-        payment_card: payment_card ?? undefined,
-        created_at: createdAt,
-      }));
+  //     const newExpenses = items.map((item) => ({
+  //       name: item.name,
+  //       price: parseFloat(item.price.toString()) || 0,
+  //       quantity: item.quantity || 1,
+  //       category: item.category || 'Other',
+  //       split: false,
+  //       split_ratio: { ...defaultRatio },
+  //       source: 'receipt' as const,
+  //       receipt_group: receiptGroup,
+  //       payment_card: payment_card ?? undefined,
+  //       created_at: createdAt,
+  //     }));
 
-      await addMultipleExpenses(newExpenses);
-    } catch (error) {
-      console.error('Error processing receipt:', error);
-      alert(
-        'Could not process receipt. Please try again or add items manually.',
-      );
-    }
-    setIsProcessing(false);
-  };
+  //     await addMultipleExpenses(newExpenses);
+  //   } catch (error) {
+  //     console.error('Error processing receipt:', error);
+  //     alert(
+  //       'Could not process receipt. Please try again or add items manually.',
+  //     );
+  //   }
+  //   setIsProcessing(false);
+  // };
 
   // State for batch upload progress
   const [uploadProgress, setUploadProgress] = useState<{
@@ -295,8 +295,12 @@ export default function DashboardPage() {
     }
   };
 
-  const updateExpenseField = (id: string, field: string, value: any) => {
-    updateExpense(id, { [field]: value });
+  const updateExpenseField = <K extends keyof Expense>(
+    id: string,
+    field: K,
+    value: Expense[K],
+  ) => {
+    updateExpense(id, { [field]: value } as Partial<Expense>);
   };
 
   const updateSplitRatio = (id: string, member: string, value: string) => {
@@ -362,7 +366,7 @@ export default function DashboardPage() {
 
   if (expensesLoading) {
     return (
-      <div className='min-h-screen bg-gradient-to-br from-amber-50 via-orange-50 to-rose-50 flex items-center justify-center'>
+      <div className='min-h-screen bg-linear-to-br from-amber-50 via-orange-50 to-rose-50 flex items-center justify-center'>
         <div className='flex flex-col items-center gap-4'>
           <Loader2 className='w-12 h-12 text-amber-600 animate-spin' />
           <p className='text-stone-600 font-medium'>Loading your expenses...</p>
@@ -372,13 +376,13 @@ export default function DashboardPage() {
   }
 
   return (
-    <div className='min-h-screen bg-gradient-to-br from-amber-50 via-orange-50 to-rose-50'>
+    <div className='min-h-screen bg-linear-to-br from-amber-50 via-orange-50 to-rose-50'>
       {/* Header */}
       <header className='bg-white/70 backdrop-blur-lg border-b border-amber-200/50 sticky top-0 z-50'>
         <div className='max-w-6xl mx-auto px-4 sm:px-6 py-3 sm:py-4'>
           <div className='flex items-center justify-between'>
             <div className='flex items-center gap-3'>
-              <div className='w-10 h-10 bg-gradient-to-br from-amber-400 to-orange-500 rounded-xl flex items-center justify-center shadow-lg shadow-orange-200'>
+              <div className='w-10 h-10 bg-linear-to-br from-amber-400 to-orange-500 rounded-xl flex items-center justify-center shadow-lg shadow-orange-200'>
                 <Receipt className='w-5 h-5 text-white' />
               </div>
               <h1 className='text-lg sm:text-2xl font-bold text-stone-800 font-serif'>
@@ -563,7 +567,7 @@ export default function DashboardPage() {
         />
 
         {/* Info Box */}
-        <div className='mt-8 bg-gradient-to-r from-stone-800 to-stone-700 rounded-2xl p-4 sm:p-6 text-white'>
+        <div className='mt-8 bg-linear-to-r from-stone-800 to-stone-700 rounded-2xl p-4 sm:p-6 text-white'>
           <h3 className='font-semibold mb-2 flex items-center gap-2'>
             <span className='text-lg'>💡</span> How it works
           </h3>

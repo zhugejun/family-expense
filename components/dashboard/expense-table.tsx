@@ -19,7 +19,11 @@ interface ExpenseTableProps {
   categories: string[];
   familyMembers: string[];
   defaultRatio: Record<string, number>;
-  onUpdate: (id: string, field: string, value: any) => void;
+  onUpdate: <K extends keyof Expense>(
+    id: string,
+    field: K,
+    value: Expense[K],
+  ) => void;
   onDelete: (id: string) => void;
   onUpdateSplitRatio: (id: string, member: string, value: string) => void;
   onResetRatio: (id: string) => void;
