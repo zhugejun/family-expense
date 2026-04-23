@@ -1,7 +1,7 @@
 'use client';
 
-import React from 'react';
-import { Settings } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Download, Eye, EyeOff, KeyRound, Settings, Upload } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -11,6 +11,8 @@ import {
 } from '@/components/ui/dialog';
 import { Slider } from '@/components/ui/slider';
 import { CategoryManager } from './category-manager';
+import { exportAll, importAll, type ExportPayload } from '@/lib/db/idb';
+import { clearApiKey, getApiKey, setApiKey } from '@/lib/api-key';
 
 interface SettingsDialogProps {
   open: boolean;
@@ -35,6 +37,98 @@ export function SettingsDialog({
   onUpdateCategory,
   onDeleteCategory,
 }: SettingsDialogProps) {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState<'export' | 'import' | null>(null);
+
+  const [apiKeyInput, setApiKeyInput] = useState('');
+  const [showKey, setShowKey] = useState(false);
+  const [keyStatus, setKeyStatus] = useState<'saved' | 'unsaved'>('unsaved');
+
+  useEffect(() => {
+    if (open) {
+      const existing = getApiKey();
+      setApiKeyInput(existing ?? '');
+      setKeyStatus(existing ? 'saved' : 'unsaved');
+      setShowKey(false);
+    }
+  }, [open]);
+
+  const handleSaveKey = () => {
+    const trimmed = apiKeyInput.trim();
+    if (!trimmed) return;
+    setApiKey(trimmed);
+    setKeyStatus('saved');
+  };
+
+  const handleClearKey = () => {
+    if (!confirm('Remove your saved API key from this browser?')) return;
+    clearApiKey();
+    setApiKeyInput('');
+    setKeyStatus('unsaved');
+  };
+
+  const maskKey = (key: string) => {
+    if (key.length <= 8) return key;
+    return `${key.slice(0, 4)}…${key.slice(-4)}`;
+  };
+
+  const handleExport = async () => {
+    try {
+      setBusy('export');
+      const data = await exportAll();
+      const blob = new Blob([JSON.stringify(data, null, 2)], {
+        type: 'application/json',
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const today = new Date().toISOString().slice(0, 10);
+      a.download = `family-budget-${today}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      console.error('Export failed:', error);
+      alert('Export failed. See console for details.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleImportClick = () => {
+    fileInputRef.current?.click();
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    const ok = confirm(
+      'Importing will REPLACE all existing data (expenses, categories, settings, recurring). Continue?',
+    );
+    if (!ok) return;
+
+    try {
+      setBusy('import');
+      const text = await file.text();
+      const payload = JSON.parse(text) as ExportPayload;
+      await importAll(payload);
+      alert('Import complete. The page will reload.');
+      window.location.reload();
+    } catch (error) {
+      console.error('Import failed:', error);
+      alert(
+        `Import failed: ${
+          error instanceof Error ? error.message : 'Invalid file'
+        }`,
+      );
+    } finally {
+      setBusy(null);
+    }
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className='max-w-2xl max-h-[90vh] overflow-hidden flex flex-col'>
@@ -120,6 +214,73 @@ export function SettingsDialog({
             </div>
           </div>
 
+          {/* API Key Section */}
+          <div className='bg-stone-50 rounded-xl p-6 border border-stone-200'>
+            <h3 className='text-lg font-semibold text-stone-800 mb-2 flex items-center gap-2'>
+              <KeyRound className='w-5 h-5 text-stone-600' />
+              Anthropic API Key
+            </h3>
+            <p className='text-sm text-stone-600 mb-4'>
+              Bring your own key to scan receipts. Your key is stored in this
+              browser&apos;s localStorage and sent with each scan request — don&apos;t
+              save it on a shared device. Get one at{' '}
+              <a
+                href='https://console.anthropic.com/settings/keys'
+                target='_blank'
+                rel='noreferrer'
+                className='text-amber-700 underline hover:text-amber-800'
+              >
+                console.anthropic.com
+              </a>
+              .
+            </p>
+            <div className='flex flex-col sm:flex-row gap-2'>
+              <div className='relative flex-1'>
+                <input
+                  type={showKey ? 'text' : 'password'}
+                  value={apiKeyInput}
+                  onChange={(e) => {
+                    setApiKeyInput(e.target.value);
+                    setKeyStatus('unsaved');
+                  }}
+                  placeholder='sk-ant-...'
+                  className='w-full px-3 py-2.5 pr-10 bg-white border border-stone-300 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent'
+                />
+                <button
+                  type='button'
+                  onClick={() => setShowKey((v) => !v)}
+                  className='absolute right-2 top-1/2 -translate-y-1/2 p-1 text-stone-400 hover:text-stone-700'
+                  aria-label={showKey ? 'Hide key' : 'Show key'}
+                >
+                  {showKey ? (
+                    <EyeOff className='w-4 h-4' />
+                  ) : (
+                    <Eye className='w-4 h-4' />
+                  )}
+                </button>
+              </div>
+              <button
+                onClick={handleSaveKey}
+                disabled={!apiKeyInput.trim() || keyStatus === 'saved'}
+                className='px-4 py-2.5 bg-stone-800 hover:bg-stone-900 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium rounded-lg transition-colors'
+              >
+                Save
+              </button>
+              <button
+                onClick={handleClearKey}
+                disabled={keyStatus !== 'saved'}
+                className='px-4 py-2.5 bg-white hover:bg-stone-100 disabled:opacity-50 disabled:cursor-not-allowed text-stone-700 font-medium rounded-lg border border-stone-300 transition-colors'
+              >
+                Clear
+              </button>
+            </div>
+            {keyStatus === 'saved' && (
+              <p className='mt-3 text-xs text-emerald-700'>
+                ✓ Key saved ({maskKey(apiKeyInput)})
+              </p>
+            )}
+          </div>
+
           {/* Category Management Section */}
           <div className='bg-stone-50 rounded-xl p-6 border border-stone-200'>
             <h3 className='text-lg font-semibold text-stone-800 mb-4'>
@@ -131,6 +292,43 @@ export function SettingsDialog({
               onUpdateCategory={onUpdateCategory}
               onDeleteCategory={onDeleteCategory}
             />
+          </div>
+
+          {/* Data Management Section */}
+          <div className='bg-stone-50 rounded-xl p-6 border border-stone-200'>
+            <h3 className='text-lg font-semibold text-stone-800 mb-2'>
+              Data Management
+            </h3>
+            <p className='text-sm text-stone-600 mb-4'>
+              Export all your data as a JSON file you can back up or move to
+              another device. Import will replace everything currently stored
+              here.
+            </p>
+            <div className='flex flex-col sm:flex-row gap-3'>
+              <button
+                onClick={handleExport}
+                disabled={busy !== null}
+                className='flex items-center justify-center gap-2 px-4 py-2.5 bg-stone-800 hover:bg-stone-900 disabled:opacity-50 text-white font-medium rounded-lg transition-colors'
+              >
+                <Download className='w-4 h-4' />
+                {busy === 'export' ? 'Exporting…' : 'Export data'}
+              </button>
+              <button
+                onClick={handleImportClick}
+                disabled={busy !== null}
+                className='flex items-center justify-center gap-2 px-4 py-2.5 bg-white hover:bg-stone-100 disabled:opacity-50 text-stone-800 font-medium rounded-lg border border-stone-300 transition-colors'
+              >
+                <Upload className='w-4 h-4' />
+                {busy === 'import' ? 'Importing…' : 'Import data'}
+              </button>
+              <input
+                ref={fileInputRef}
+                type='file'
+                accept='application/json,.json'
+                onChange={handleImportFile}
+                className='hidden'
+              />
+            </div>
           </div>
         </div>
       </DialogContent>

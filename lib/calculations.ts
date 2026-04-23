@@ -8,22 +8,11 @@ export interface Expense {
   split: boolean
   split_ratio: Record<string, number>
   source: 'receipt' | 'manual'
-  receipt_group?: string // e.g., "Costco 12/12/2025"
-  receipt_image_id?: string // Links to receipt_images table
-  recurring_expense_id?: string // Links to recurring_expenses table
-  payment_card?: string // e.g., "Visa 1234" - extracted from receipt
+  receipt_group?: string
+  recurring_expense_id?: string
+  payment_card?: string
   created_at?: string
   updated_at?: string
-}
-
-export interface ReceiptImage {
-  id: string
-  receipt_group: string
-  image_path: string
-  file_name?: string
-  file_size?: number
-  mime_type?: string
-  uploaded_at: string
 }
 
 /**

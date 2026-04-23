@@ -1,8 +1,9 @@
+import { getApiKey } from '@/lib/api-key'
+
 /**
- * Process receipt image using Claude Vision API via our API route
- * @param base64Image - Base64 encoded image
- * @param categories - Available expense categories
- * @returns Object containing array of extracted expense items and payment card info
+ * Process receipt image using Claude Vision API via our API route.
+ * The user's Anthropic API key (stored in localStorage) is sent to the
+ * server route as a header — the server forwards it to Anthropic.
  */
 export async function processReceiptWithClaude(
   base64Image: string,
@@ -17,10 +18,16 @@ export async function processReceiptWithClaude(
   payment_card: string | null
   receipt_date: string | null
 }> {
+  const apiKey = getApiKey()
+  if (!apiKey) {
+    throw new Error('No Anthropic API key set. Open Settings to add one.')
+  }
+
   const response = await fetch('/api/process-receipt', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
+      'x-anthropic-api-key': apiKey,
     },
     body: JSON.stringify({
       image: base64Image,
@@ -34,6 +41,9 @@ export async function processReceiptWithClaude(
   }
 
   const data = await response.json()
-  return { items: data.items, payment_card: data.payment_card, receipt_date: data.receipt_date }
+  return {
+    items: data.items,
+    payment_card: data.payment_card,
+    receipt_date: data.receipt_date,
+  }
 }
-

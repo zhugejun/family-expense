@@ -4,13 +4,12 @@ export async function POST(request: NextRequest) {
   try {
     const { image, categories } = await request.json()
 
-    const apiKey = process.env.CLAUDE_API_KEY
-    
+    const apiKey = request.headers.get('x-anthropic-api-key')
+
     if (!apiKey) {
-      console.error('Claude API key not configured')
       return NextResponse.json(
-        { error: 'Claude API key not configured. Please add CLAUDE_API_KEY to your .env.local file.' },
-        { status: 500 }
+        { error: 'Missing Anthropic API key. Add your key in Settings.' },
+        { status: 401 }
       )
     }
 

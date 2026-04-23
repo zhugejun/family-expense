@@ -1,63 +1,100 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { Expense } from '@/lib/calculations';
+import {
+  STORES,
+  del,
+  getAll,
+  getOne,
+  put,
+  putMany,
+  uuid,
+} from '@/lib/db/idb';
+
+function newExpense(
+  input: Omit<Expense, 'id' | 'created_at' | 'updated_at'> &
+    Partial<Pick<Expense, 'created_at' | 'updated_at'>>,
+): Expense {
+  const now = new Date().toISOString();
+  return {
+    ...input,
+    id: uuid(),
+    created_at: input.created_at ?? now,
+    updated_at: input.updated_at ?? now,
+  } as Expense;
+}
 
 export function useLocalExpenses() {
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const fetchExpenses = async () => {
+  const fetchExpenses = useCallback(async () => {
     try {
-      const response = await fetch('/api/local/expenses');
-      const data = await response.json();
-      setExpenses(data.expenses || []);
+      const all = await getAll<Expense>(STORES.expenses);
+      all.sort((a, b) =>
+        (b.created_at ?? '').localeCompare(a.created_at ?? ''),
+      );
+      setExpenses(all);
     } catch (error) {
       console.error('Error fetching expenses:', error);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchExpenses();
+  }, [fetchExpenses]);
+
+  const addExpense = useCallback(
+    async (
+      expense: Omit<Expense, 'id' | 'created_at' | 'updated_at'> &
+        Partial<Pick<Expense, 'created_at' | 'updated_at'>>,
+    ) => {
+      const record = newExpense(expense);
+      await put(STORES.expenses, record);
+      setExpenses((prev) => [record, ...prev]);
+      return record;
+    },
+    [],
+  );
+
+  const updateExpense = useCallback(
+    async (id: string, updates: Partial<Expense>) => {
+      const existing = await getOne<Expense>(STORES.expenses, id);
+      if (!existing) return null;
+      const next: Expense = {
+        ...existing,
+        ...updates,
+        updated_at: new Date().toISOString(),
+      };
+      await put(STORES.expenses, next);
+      setExpenses((prev) => prev.map((e) => (e.id === id ? next : e)));
+      return next;
+    },
+    [],
+  );
+
+  const deleteExpense = useCallback(async (id: string) => {
+    await del(STORES.expenses, id);
+    setExpenses((prev) => prev.filter((e) => e.id !== id));
   }, []);
 
-  const addExpense = async (expense: Omit<Expense, 'id' | 'created_at' | 'updated_at'>) => {
-    const response = await fetch('/api/local/expenses', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(expense),
-    });
-    const data = await response.json();
-    setExpenses(prev => [data.expense, ...prev]);
-    return data.expense;
-  };
-
-  const updateExpense = async (id: string, updates: Partial<Expense>) => {
-    const response = await fetch('/api/local/expenses', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id, updates }),
-    });
-    const data = await response.json();
-    setExpenses(prev => prev.map(e => e.id === id ? { ...e, ...updates, updated_at: new Date().toISOString() } : e));
-    return data.expense;
-  };
-
-  const deleteExpense = async (id: string) => {
-    await fetch(`/api/local/expenses?id=${id}`, { method: 'DELETE' });
-    setExpenses(prev => prev.filter(e => e.id !== id));
-  };
-
-  const addMultipleExpenses = async (newExpenses: Omit<Expense, 'id' | 'created_at' | 'updated_at'>[]) => {
-    const added: Expense[] = [];
-    for (const exp of newExpenses) {
-      const result = await addExpense(exp);
-      added.push(result);
-    }
-    return added;
-  };
+  const addMultipleExpenses = useCallback(
+    async (
+      inputs: Array<
+        Omit<Expense, 'id' | 'created_at' | 'updated_at'> &
+          Partial<Pick<Expense, 'created_at' | 'updated_at'>>
+      >,
+    ) => {
+      const records = inputs.map(newExpense);
+      await putMany(STORES.expenses, records);
+      setExpenses((prev) => [...records, ...prev]);
+      return records;
+    },
+    [],
+  );
 
   return {
     expenses,

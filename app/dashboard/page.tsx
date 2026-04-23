@@ -10,18 +10,17 @@ import {
   Camera,
   Plus,
   BarChart3,
-  Image as ImageIcon,
   RefreshCw,
 } from 'lucide-react';
 import { useLocalExpenses } from '@/hooks/useLocalExpenses';
 import { useLocalCategories } from '@/hooks/useLocalCategories';
-import { useLocalReceiptImages } from '@/hooks/useLocalReceiptImages';
 import { useLocalRecurring } from '@/hooks/useLocalRecurring';
 import { useLocalSettings } from '@/hooks/useLocalSettings';
 import { processReceiptWithClaude } from '@/lib/claude';
 import { calculateSplits } from '@/lib/calculations';
 import { filterByMonth, getCurrentMonth } from '@/lib/date-utils';
 import { processReceiptFile, validateFileSize } from '@/lib/image-processing';
+import { generateDueRecurringExpenses } from '@/lib/recurring-generator';
 import { ExpenseGroups } from '@/components/dashboard/expense-groups';
 import { SummaryCard } from '@/components/dashboard/summary-card';
 import { ReceiptUploadZone } from '@/components/dashboard/receipt-upload-zone';
@@ -29,7 +28,6 @@ import { ManualExpenseForm } from '@/components/dashboard/manual-expense-form';
 import { SettingsDialog } from '@/components/dashboard/settings-panel';
 import { MonthSelector } from '@/components/dashboard/month-selector';
 import { AnalyticsPanel } from '@/components/dashboard/analytics-panel';
-import { ReceiptGallery } from '@/components/dashboard/receipt-gallery';
 import { RecurringExpenseForm } from '@/components/dashboard/recurring-expense-form';
 import { RecurringExpensesList } from '@/components/dashboard/recurring-expenses-list';
 import type { RecurringExpense } from '@/lib/recurring-utils';
@@ -52,13 +50,6 @@ export default function DashboardPage() {
     deleteCategory: deleteCategoryHook,
   } = useLocalCategories();
   const {
-    images: receiptImages,
-    loading: imagesLoading,
-    addImage: uploadImage,
-    deleteImage,
-    refetch: refetchImages,
-  } = useLocalReceiptImages();
-  const {
     recurring,
     loading: recurringLoading,
     addRecurring,
@@ -68,25 +59,6 @@ export default function DashboardPage() {
     refetch: refetchRecurring,
   } = useLocalRecurring();
   const { settings } = useLocalSettings();
-
-  // Wrapper function to upload image file
-  const uploadImageFile = async (file: File, receiptGroup: string) => {
-    const formData = new FormData();
-    formData.append('file', file);
-    formData.append('receiptGroup', receiptGroup);
-
-    const response = await fetch('/api/local/receipts', {
-      method: 'POST',
-      body: formData,
-    });
-
-    if (!response.ok) {
-      throw new Error('Failed to upload image');
-    }
-
-    const data = await response.json();
-    return data.image;
-  };
 
   const [isProcessing, setIsProcessing] = useState(false);
   const [activeTab, setActiveTab] = useState('analytics');
@@ -118,28 +90,19 @@ export default function DashboardPage() {
 
   // Auto-generate due recurring expenses on mount
   useEffect(() => {
-    const generateDueExpenses = async () => {
+    const run = async () => {
       try {
-        const response = await fetch('/api/local/recurring/generate', {
-          method: 'POST',
-        });
-
-        if (response.ok) {
-          const data = await response.json();
-          if (data.generated > 0) {
-            console.log(`Generated ${data.generated} recurring expenses`);
-            // Refetch expenses and recurring to update UI
-            refetchRecurring();
-            refetchExpenses();
-          }
+        const result = await generateDueRecurringExpenses();
+        if (result.generated > 0 || result.deactivated > 0) {
+          refetchRecurring();
+          refetchExpenses();
         }
       } catch (error) {
         console.error('Error generating recurring expenses:', error);
       }
     };
-
-    generateDueExpenses();
-  }, []);
+    run();
+  }, [refetchRecurring, refetchExpenses]);
 
   const handleReceiptProcessing = async (base64Image: string) => {
     setIsProcessing(true);
@@ -261,18 +224,6 @@ export default function DashboardPage() {
           ? new Date(receipt_date + 'T12:00:00').toISOString()
           : undefined;
 
-        // Upload original image (keep original for gallery)
-        // Wrapped in try/catch so image upload failure doesn't prevent expenses from saving
-        let uploadedImage: any = null;
-        try {
-          uploadedImage = await uploadImageFile(file, receiptGroup);
-        } catch (uploadError) {
-          console.error(
-            `Image upload failed for ${file.name}, saving expenses without image link:`,
-            uploadError,
-          );
-        }
-
         // Create expenses
         const newExpenses = items.map((item) => ({
           name: item.name,
@@ -283,7 +234,6 @@ export default function DashboardPage() {
           split_ratio: { ...defaultRatio },
           source: 'receipt' as const,
           receipt_group: receiptGroup,
-          receipt_image_id: uploadedImage?.id,
           payment_card: payment_card ?? undefined,
           created_at: createdAt,
         }));
@@ -302,11 +252,6 @@ export default function DashboardPage() {
       completed: successCount,
       failed: failCount,
     });
-
-    // Refresh the images gallery
-    if (successCount > 0) {
-      await refetchImages();
-    }
 
     // Show summary
     setTimeout(() => {
@@ -510,11 +455,6 @@ export default function DashboardPage() {
             { id: 'upload', icon: Camera, label: 'Scan Receipt' },
             { id: 'manual', icon: Plus, label: 'Add Manual' },
             {
-              id: 'gallery',
-              icon: ImageIcon,
-              label: `Gallery (${receiptImages.length})`,
-            },
-            {
               id: 'recurring',
               icon: RefreshCw,
               label: `Recurring (${recurring.length})`,
@@ -575,25 +515,6 @@ export default function DashboardPage() {
             selectedYear={selectedYear}
             selectedMonth={selectedMonth}
           />
-        )}
-
-        {/* Gallery Tab */}
-        {activeTab === 'gallery' && (
-          <div>
-            <div className='mb-4'>
-              <h2 className='text-2xl font-bold text-stone-800'>
-                Receipt Images
-              </h2>
-              <p className='text-stone-600'>
-                View and manage your saved receipt photos
-              </p>
-            </div>
-            <ReceiptGallery
-              images={receiptImages}
-              onDelete={deleteImage}
-              loading={imagesLoading}
-            />
-          </div>
         )}
 
         {/* Recurring Tab */}

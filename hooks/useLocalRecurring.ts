@@ -1,73 +1,88 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { RecurringExpense } from '@/lib/recurring-utils';
+import { STORES, del, getAll, getOne, put, uuid } from '@/lib/db/idb';
 
 export function useLocalRecurring() {
   const [recurring, setRecurring] = useState<RecurringExpense[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const fetchRecurring = async () => {
+  const fetchRecurring = useCallback(async () => {
     try {
-      const response = await fetch('/api/local/recurring');
-      const data = await response.json();
-      setRecurring(data.recurring || []);
+      const rows = await getAll<RecurringExpense>(STORES.recurring);
+      rows.sort((a, b) =>
+        (a.next_due_date ?? '').localeCompare(b.next_due_date ?? ''),
+      );
+      setRecurring(rows);
     } catch (error) {
       console.error('Error fetching recurring expenses:', error);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchRecurring();
-  }, []);
+  }, [fetchRecurring]);
 
-  const addRecurring = async (
-    expense: Omit<RecurringExpense, 'id' | 'created_at' | 'updated_at'>
-  ) => {
-    const response = await fetch('/api/local/recurring', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(expense),
-    });
-    const data = await response.json();
-    setRecurring(prev => [...prev, data.recurring]);
-    return data.recurring;
-  };
+  const addRecurring = useCallback(
+    async (
+      expense: Omit<RecurringExpense, 'id' | 'created_at' | 'updated_at'>,
+    ) => {
+      const now = new Date().toISOString();
+      const record: RecurringExpense = {
+        ...expense,
+        id: uuid(),
+        created_at: now,
+        updated_at: now,
+      };
+      await put(STORES.recurring, record);
+      setRecurring((prev) => [...prev, record]);
+      return record;
+    },
+    [],
+  );
 
-  const updateRecurring = async (
-    id: string,
-    updates: Partial<RecurringExpense>
-  ) => {
-    const response = await fetch('/api/local/recurring', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id, updates }),
-    });
-    const data = await response.json();
-    setRecurring(prev =>
-      prev.map(r => (r.id === id ? { ...r, ...updates } : r))
-    );
-    return data.recurring;
-  };
+  const updateRecurring = useCallback(
+    async (id: string, updates: Partial<RecurringExpense>) => {
+      const existing = await getOne<RecurringExpense>(STORES.recurring, id);
+      if (!existing) return null;
+      const next: RecurringExpense = {
+        ...existing,
+        ...updates,
+        updated_at: new Date().toISOString(),
+      };
+      await put(STORES.recurring, next);
+      setRecurring((prev) => prev.map((r) => (r.id === id ? next : r)));
+      return next;
+    },
+    [],
+  );
 
-  const deleteRecurring = async (id: string): Promise<boolean> => {
-    try {
-      await fetch(`/api/local/recurring?id=${id}`, { method: 'DELETE' });
-      setRecurring(prev => prev.filter(r => r.id !== id));
-      return true;
-    } catch (error) {
-      console.error('Error deleting recurring expense:', error);
-      return false;
-    }
-  };
+  const deleteRecurring = useCallback(
+    async (id: string): Promise<boolean> => {
+      try {
+        await del(STORES.recurring, id);
+        setRecurring((prev) => prev.filter((r) => r.id !== id));
+        return true;
+      } catch (error) {
+        console.error('Error deleting recurring expense:', error);
+        return false;
+      }
+    },
+    [],
+  );
 
-  const toggleActive = async (id: string) => {
-    const item = recurring.find(r => r.id === id);
-    if (!item) return;
-    return updateRecurring(id, { is_active: !item.is_active });
-  };
+  const toggleActive = useCallback(
+    async (id: string): Promise<boolean> => {
+      const item = recurring.find((r) => r.id === id);
+      if (!item) return false;
+      const result = await updateRecurring(id, { is_active: !item.is_active });
+      return result !== null;
+    },
+    [recurring, updateRecurring],
+  );
 
   return {
     recurring,
