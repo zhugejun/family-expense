@@ -1,7 +1,14 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Download, Eye, EyeOff, KeyRound, Settings, Upload } from 'lucide-react';
+import {
+  Download,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Settings,
+  Upload,
+} from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -134,7 +141,7 @@ export function SettingsDialog({
       <DialogContent className='max-w-2xl max-h-[90vh] overflow-hidden flex flex-col'>
         <DialogHeader>
           <DialogTitle className='flex items-center gap-3'>
-            <div className='w-10 h-10 bg-gradient-to-br from-stone-600 to-stone-700 rounded-xl flex items-center justify-center'>
+            <div className='w-10 h-10 bg-linear-to-br from-stone-600 to-stone-700 rounded-xl flex items-center justify-center'>
               <Settings className='w-5 h-5 text-white' />
             </div>
             <span>Settings</span>
@@ -146,7 +153,7 @@ export function SettingsDialog({
 
         <div className='flex-1 overflow-y-auto pr-2 space-y-6'>
           {/* Default Split Ratio Section */}
-          <div className='bg-gradient-to-r from-amber-50 to-orange-50 rounded-xl p-6 border border-amber-200'>
+          <div className='bg-linear-to-r from-amber-50 to-orange-50 rounded-xl p-6 border border-amber-200'>
             <h3 className='text-lg font-semibold text-stone-800 mb-2'>
               Default Split Ratio
             </h3>
@@ -222,8 +229,8 @@ export function SettingsDialog({
             </h3>
             <p className='text-sm text-stone-600 mb-4'>
               Bring your own key to scan receipts. Your key is stored in this
-              browser&apos;s localStorage and sent with each scan request — don&apos;t
-              save it on a shared device. Get one at{' '}
+              browser&apos;s localStorage and sent with each scan request —
+              don&apos;t save it on a shared device. Get one at{' '}
               <a
                 href='https://console.anthropic.com/settings/keys'
                 target='_blank'
